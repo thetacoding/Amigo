@@ -1,0 +1,85 @@
+{
+	"name": "AmiGo",
+	"appid": "__UNI__1FC6025",
+	"description": "",
+	"versionName": "1.0.0",
+	"versionCode": "100",
+	"uni-app-x": {},
+	/* 快应用特有相关 */
+	"quickapp": {},
+	/* 小程序特有相关 */
+	"mp-weixin": {
+		"appid": "",
+		"setting": {
+			"urlCheck": false
+		},
+		"usingComponents": true
+	},
+	"mp-alipay": {
+		"usingComponents": true
+	},
+	"mp-baidu": {
+		"usingComponents": true
+	},
+	"mp-toutiao": {
+		"usingComponents": true
+	},
+	"uniStatistics": {
+		"enable": false
+	},
+	"vueVersion": "3",
+	"app": {
+		"distribute": {
+			"icons": {
+				"android": {
+					"hdpi": "",
+					"xhdpi": "",
+					"xxhdpi": "",
+					"xxxhdpi": ""
+				}
+			}
+		}
+	},
+	"app-android": {
+		"distribute": {
+			"modules": {},
+			"icons": {
+				"hdpi": "",
+				"xhdpi": "",
+				"xxhdpi": "",
+				"xxxhdpi": ""
+			},
+			"splashScreens": {
+				"default": {}
+			}
+		}
+	},
+	"app-ios": {
+		"distribute": {
+			"modules": {},
+			"icons": {},
+			"splashScreens": {}
+		}
+	},
+	"app-harmony": {
+		"distribute": {
+			"bundleName": "com.champock.amigo",
+			"signingConfigs": {
+				"default": {
+					"certpath": "c:\\Users\\Lenovo\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1774439877598.cer",
+					"keyAlias": "debugKey",
+					"keyPassword": "0000001A7BDDD71B6BDDCEE9CD6B5CCE88450373C8AC659E048785F27B93510060B8FCA70958BAA067F0",
+					"profile": "c:\\Users\\Lenovo\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1774439877598.p7b",
+					"signAlg": "SHA256withECDSA",
+					"storeFile": "c:\\Users\\Lenovo\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1774439877598.p12",
+					"storePassword": "0000001A7BDDD71B6BDDCEE9CD6B5CCE88450373C8AC659E048785F27B93510060B8FCA70958BAA067F0"
+				}
+			}
+		}
+	},
+	"web": {
+		"router": {
+			"mode": ""
+		}
+	}
+}

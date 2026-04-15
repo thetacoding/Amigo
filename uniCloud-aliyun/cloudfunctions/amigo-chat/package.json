@@ -1,0 +1,7 @@
+{
+  "name": "amigo-chat",
+  "dependencies": {},
+  "extensions": {
+    "uni-cloud-jql": {}
+  }
+}

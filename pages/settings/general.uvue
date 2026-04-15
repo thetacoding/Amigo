@@ -1,0 +1,74 @@
+<template>
+	<view class="container">
+		<view class="setting-group">
+			<view class="setting-item">
+				<text class="label">历史消息加载数量</text>
+				<slider class="flex-1" :value="loadCount" :min="10" :max="100" :show-value="true" @change="onLoadCountChange" />
+			</view>
+			<view class="setting-item">
+				<text class="label">聊天字体大小 (px)</text>
+				<picker class="flex-1" mode="selector" :range="fontSizes" :value="fontSizeIndex" @change="onFontSizeChange">
+					<view class="picker-val">{{ fontSizes[fontSizeIndex] }}</view>
+				</picker>
+			</view>
+		</view>
+
+		<view class="setting-group">
+			<view class="setting-item">
+				<text class="label">显示消息时间戳</text>
+				<switch :checked="showTime" color="#007aff" @change="onTimeToggle" />
+			</view>
+			<view class="setting-item">
+				<text class="label">流式输出 (打字机效果)</text>
+				<switch :checked="isStream" color="#007aff" @change="onStreamToggle" />
+			</view>
+		</view>
+		
+		<button class="btn-reset" @click="resetToDefault">恢复默认设置</button>
+	</view>
+</template>
+
+<script setup>
+	import { ref, onMounted } from 'vue';
+	import { DBManager } from '@/database/DBManager';
+	import { GENERAL_CONSTANTS } from '@/common/constants';
+
+	const loadCount = ref(20);
+	const fontSizes = [12, 14, 15, 16, 18, 20];
+	const fontSizeIndex = ref(2);
+	const showTime = ref(true);
+	const isStream = ref(true);
+
+	onMounted(async () => {
+		// 初始化时从存储加载
+		const savedCount = await DBManager.prefs.get(GENERAL_CONSTANTS.DEFAULT_HISTORY_SIZE);
+		if (savedCount != null) loadCount.value = parseInt(savedCount);
+	});
+
+	const onLoadCountChange = (e : any) => {
+		loadCount.value = e.detail.value;
+		DBManager.prefs.set(GENERAL_CONSTANTS.DEFAULT_HISTORY_SIZE, loadCount.value.toString());
+	};
+
+	const onFontSizeChange = (e : any) => {
+		fontSizeIndex.value = e.detail.value;
+		// 存储逻辑...
+	};
+
+	const onTimeToggle = (e : any) => { showTime.value = e.detail.value; };
+	const onStreamToggle = (e : any) => { isStream.value = e.detail.value; };
+    
+    const resetToDefault = () => {
+        uni.showToast({ title: '已恢复默认', icon: 'none' });
+    };
+</script>
+
+<style>
+	.container { flex: 1; background-color: #f7f8fa; padding: 10px; }
+	.setting-group { background-color: #fff; border-radius: 12px; margin-bottom: 15px; padding: 0 15px; }
+	.setting-item { flex-direction: row; align-items: center; justify-content: space-between; padding: 15px 0; border-bottom: 0.5px solid #eee; }
+	.label { font-size: 15px; color: #333; width: 140px; }
+	.flex-1 { flex: 1; }
+	.picker-val { text-align: right; color: #007aff; font-size: 15px; }
+	.btn-reset { margin-top: 30px; background-color: #fff; color: #ff3b30; border-radius: 8px; font-size: 15px; }
+</style>

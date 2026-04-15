@@ -1,0 +1,27 @@
+// 会话模型
+export type Conversation = {
+    id: string;          // 唯一ID
+    title: string;       // 标题（如：英语陪练、代码小组）
+    lastMsg: string;     // 最后一条消息预览
+    updateTime: number;  // 最后活跃时间
+    avatar: string;      // 头像（可以是 Emoji）
+    type: string;        // 'single' 个人, 'group' 群组 (为多Agent预留)
+    agentIds: string[];  // 参与此会话的 Agent ID 列表
+};
+
+// 聊天记录模型
+export type ChatMessage = {
+    id ?: number;
+    role : string; // 'user' | 'assistant'
+    content : string;
+    timestamp : number;
+};
+
+// 向量/知识库切片模型
+export type VectorChunk = {
+    id ?: string;
+    docId : string;
+    text : string;
+    vector : number[]; // 浮点数数组
+    metadata ?: string;
+};

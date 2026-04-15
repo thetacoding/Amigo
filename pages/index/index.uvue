@@ -1,0 +1,189 @@
+<template>
+	<view class="page-container">
+		<view class="search-header">
+			<view class="search-bar">
+				<text class="search-icon">🔍</text>
+				<input 
+					class="search-input" 
+					v-model="searchKeyword" 
+					placeholder="搜索会话或 Agents..." 
+					confirm-type="search"
+					@confirm="onSearch"
+					@input="onSearchInput"
+				/>
+				<text v-if="searchKeyword.length > 0" class="clear-icon" @click="clearSearch">✕</text>
+			</view>
+		</view>
+		
+		<scroll-view class="list-body" scroll-y="true">
+			<view v-if="displayList.length === 0" class="empty-box">
+				<text class="empty-text">没有找到相关会话</text>
+			</view>
+
+			<view v-else v-for="(item, index) in displayList" :key="item.id" 
+				class="session-item" @click="goToChat(item)">
+				<view class="avatar-box">
+					<text class="avatar-text">{{item.avatar}}</text>
+				</view>
+				<view class="content-box">
+					<view class="top-row">
+						<text class="session-title">{{item.title}}</text>
+						<text class="time-text">{{formatTime(item.updateTime)}}</text>
+					</view>
+					<text class="last-msg">{{item.lastMsg}}</text>
+				</view>
+			</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup>
+	import { ref, computed } from 'vue';
+		import { DBManager } from '@/database/DBManager'; // 引入数据管家
+		import { ChatSession } from '@/database/interface'; // 引入接口定义
+		
+	// 1. 状态管理
+	const searchKeyword = ref('');
+	const sessionList = ref([] as ChatSession[]); // 初始化为空数组
+	
+	// 2. 生命周期：每次进入页面都刷新数据
+	onShow(async () => {
+		// 增加一点保护：如果 db 还没准备好，可以稍微等待或重试
+		if (DBManager.db == null) {
+			console.warn("数据仓库尚未就绪");
+			return;
+		}
+		await loadSessions();
+	});
+	
+	const loadSessions = async () => {
+		try {
+			// 从 DBManager 的 AppRepo 中获取最新的会话列表
+			const data = await DBManager.db.getSessions();
+			sessionList.value = data;
+		} catch (e) {
+			console.error("加载会话列表失败:", e);
+		}
+	};
+
+	// 3. 搜索逻辑 (基于从数据库获取的 sessionList)
+
+	// 计算属性：根据关键词动态过滤列表
+	// 这样做的好处是 UI 会自动响应，无需手动在 input 事件里写过滤逻辑
+	const displayList = computed(() => {
+		const keyword = searchKeyword.value.trim().toLowerCase();
+		if (!keyword) {
+			return sessionList.value; // 无关键词，显示全量
+		}
+		// 模糊搜索：标题或最后一条消息包含关键词
+		return sessionList.value.filter(item => {
+			return item.title.toLowerCase().includes(keyword) || 
+				   item.lastMsg.toLowerCase().includes(keyword);
+		});
+	});
+
+	// 4. 交互处理
+	const goToChat = (session : ChatSession) => {
+		// 在跳转前，可以把当前 session 存入内存缓存，方便聊天页快速读取
+		DBManager.db.setCache('current_session', session);
+		uni.navigateTo({
+			url: `/pages/chat/chat?id=${session.id}&title=${session.title}`
+		});
+	};
+
+	// 搜索相关事件处理
+	const onSearchInput = (e : UniInputEvent) => {
+		// UTS 端的 input 事件，e.detail.value 获取值
+		searchKeyword.value = e.detail.value;
+	};
+
+	const onSearch = () => {
+		// 点击键盘搜索按钮时触发，通常用于记录日志或精准匹配
+		console.log("执行精准搜索:", searchKeyword.value);
+	};
+
+	const clearSearch = () => {
+		searchKeyword.value = '';
+	};
+
+	// 时间格式化 (增加日期处理：如果是今天的显示时间，否则显示日期)
+	const formatTime = (ts : number) => {
+		const now = new Date();
+		const date = new Date(ts);
+		
+		const isToday = now.toDateString() === date.toDateString();
+		
+		const hours = date.getHours().toString().padStart(2, '0');
+		const minutes = date.getMinutes().toString().padStart(2, '0');
+		
+		if (isToday) {
+			return `${hours}:${minutes}`;
+		} else {
+			return `${date.getMonth() + 1}/${date.getDate()}`;
+		}
+	};
+</script>
+
+<style>
+	/* 1. 页面整体布局：必须是 Flex Column */
+	.page-container { 
+		flex: 1; 
+		background-color: #f8f8f8; /* 整体背景稍微带点灰 */
+	}
+
+	/* 2. 搜索框头部 (固定高度，吸顶) */
+	.search-header { 
+		padding: 10px 15px;
+		background-color: #f8f8f8; /* 和页面背景一致 */
+		/* uni-app x 原生端不支持 position: sticky，需要靠外部 flex 布局实现吸顶 */
+	}
+	
+	.search-bar {
+		height: 36px;
+		background-color: #ffffff;
+		border-radius: 8px;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 10px;
+		/* 增加阴影或边框增强层次感 */
+		border: 0.5px solid #e0e0e0;
+	}
+	
+	.search-icon { font-size: 14px; color: #bbb; margin-right: 8px; }
+	
+	.search-input {
+		flex: 1; /* 占满剩余空间 */
+		height: 36px;
+		font-size: 14px;
+		color: #333;
+		/* 解决原生端 input 默认 padding 问题 */
+		padding: 0; 
+		margin: 0;
+		background-color: transparent; /* 确保背景是父容器的白色 */
+	}
+	
+	.clear-icon { font-size: 16px; color: #ccc; padding: 5px; }
+
+	/* 3. 列表区域 (自动填满剩余高度) */
+	.list-body { 
+		flex: 1; /* 关键：撑开剩余空间 */
+		background-color: #fff; /* 列表内容区是纯白 */
+		border-top-left-radius: 12px; /* 给列表加个圆角，增加设计感 */
+		border-top-right-radius: 12px;
+		overflow: hidden; /* 确保圆角生效 */
+	}
+	
+	.session-item { flex-direction: row; padding: 15px; border-bottom: 0.5px solid #f0f0f0; align-items: center; }
+	.avatar-box { width: 50px; height: 50px; border-radius: 10px; background-color: #f0f7ff; justify-content: center; align-items: center; }
+	.avatar-text { font-size: 24px; }
+	
+	.content-box { flex: 1; margin-left: 15px; }
+	.top-row { flex-direction: row; justify-content: space-between; margin-bottom: 5px; }
+	.session-title { font-size: 16px; font-weight: bold; color: #333; }
+	.time-text { font-size: 12px; color: #bbb; }
+	.last-msg { font-size: 14px; color: #888; white-space: nowrap; overflow: hidden; }
+
+	/* 4. 空状态样式 */
+	.empty-box { flex: 1; justify-content: center; align-items: center; padding: 50px; }
+	.empty-text { font-size: 14px; color: #bbb; }
+</style>

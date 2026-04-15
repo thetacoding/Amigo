@@ -1,0 +1,146 @@
+<template>
+	<view class="page-container">
+		<view class="header-info">
+			<text class="title">模型中心 (API Keys)</text>
+			<text class="subtitle">配置您自己的 API Key 以开启无限可能。所有密钥仅保存在您的设备本地，不会上传至我们的服务器。</text>
+		</view>
+
+		<scroll-view class="config-list" scroll-y="true">
+			<view v-for="(item, index) in providers" :key="item.id" class="provider-card">
+				<view class="provider-header">
+					<view class="provider-info">
+						<text class="provider-emoji">{{item.emoji}}</text>
+						<text class="provider-name">{{item.name}}</text>
+					</view>
+					<text class="provider-link" @click="openLink(item.url)">获取密钥 ↗</text>
+				</view>
+
+				<view class="input-group">
+					<input 
+						class="key-input" 
+						:type="item.show ? 'text' : 'password'" 
+						v-model="item.tempValue" 
+						:placeholder="'输入 ' + item.name + ' API Key'" 
+					/>
+					<view class="action-icons">
+						<text class="icon" @click="item.show = !item.show">{{ item.show ? '👁️' : '🙈' }}</text>
+						<text v-if="item.tempValue" class="icon clear" @click="clearKey(index)">✕</text>
+					</view>
+				</view>
+
+				<view class="card-btns">
+					<button class="btn-save" @click="saveKey(index)">保存</button>
+				</view>
+			</view>
+			
+			<view class="footer-tip">
+				<text class="tip-text">注意：配置完成后，聊天请求将优先使用您的私有密钥。</text>
+			</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup>
+	import { ref, onMounted } from 'vue';
+	import { DBManager } from '@/database/DBManager';
+
+	// 定义支持的提供商
+	const providers = ref([
+		{ id: 'openai', name: 'OpenAI', emoji: '🧠', url: 'https://platform.openai.com/', tempValue: '', show: false },
+		{ id: 'claude', name: 'Anthropic Claude', emoji: '🎭', url: 'https://console.anthropic.com/', tempValue: '', show: false },
+		{ id: 'deepseek', name: 'DeepSeek', emoji: '🐳', url: 'https://platform.deepseek.com/', tempValue: '', show: false },
+		{ id: 'gemini', name: 'Google Gemini', emoji: '✨', url: 'https://aistudio.google.com/', tempValue: '', show: false }
+	]);
+
+	// 初始化：加载已保存的 Key
+	onMounted(async () => {
+		for (let i = 0; i < providers.value.length; i++) {
+			const provider = providers.value[i];
+			const savedKey = await DBManager.prefs.get(`API_KEY_${provider.id.toUpperCase()}`);
+			if (savedKey) {
+				provider.tempValue = savedKey;
+			}
+		}
+	});
+
+	// 保存密钥
+	const saveKey = async (index : number) => {
+		const provider = providers.value[index];
+		const keyName = `API_KEY_${provider.id.toUpperCase()}`;
+		
+		if (provider.tempValue.trim() === '') {
+			uni.showToast({ title: '请输入有效的 Key', icon: 'none' });
+			return;
+		}
+
+		await DBManager.prefs.set(keyName, provider.tempValue.trim());
+		uni.showToast({ title: `${provider.name} 配置已保存`, icon: 'success' });
+	};
+
+	// 清除密钥
+	const clearKey = async (index : number) => {
+		const provider = providers.value[index];
+		const keyName = `API_KEY_${provider.id.toUpperCase()}`;
+		
+		provider.tempValue = '';
+		await DBManager.prefs.remove(keyName);
+		uni.showToast({ title: '已清除', icon: 'none' });
+	};
+
+	// 打开外部链接 (获取 Key 的官网)
+	const openLink = (url : string) => {
+		// #ifdef APP-PLUS
+		plus.runtime.openURL(url);
+		// #endif
+		// #ifndef APP-PLUS
+		window.open(url);
+		// #endif
+	};
+</script>
+
+<style>
+	.page-container { flex: 1; background-color: #f4f7f9; }
+	
+	.header-info { padding: 30px 20px; background-color: #fff; border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+	.title { font-size: 22px; font-weight: bold; color: #333; margin-bottom: 10px; }
+	.subtitle { font-size: 13px; color: #888; line-height: 1.5; }
+
+	.config-list { flex: 1; padding: 15px; }
+	
+	.provider-card { background-color: #fff; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+	
+	.provider-header { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+	.provider-info { flex-direction: row; align-items: center; }
+	.provider-emoji { font-size: 20px; margin-right: 8px; }
+	.provider-name { font-size: 16px; font-weight: bold; color: #444; }
+	.provider-link { font-size: 12px; color: #007aff; }
+
+	.input-group { 
+		flex-direction: row; 
+		align-items: center; 
+		background-color: #f9f9f9; 
+		border: 1px solid #eee; 
+		border-radius: 8px; 
+		padding: 0 10px;
+		margin-bottom: 12px;
+	}
+	.key-input { flex: 1; height: 44px; font-size: 14px; color: #333; }
+	.action-icons { flex-direction: row; align-items: center; }
+	.icon { padding: 10px; font-size: 16px; }
+	.clear { color: #ccc; font-size: 12px; }
+
+	.card-btns { flex-direction: row; justify-content: flex-end; }
+	.btn-save { 
+		width: 80px; 
+		height: 32px; 
+		line-height: 32px; 
+		background-color: #007aff; 
+		color: #fff; 
+		font-size: 13px; 
+		border-radius: 16px; 
+		margin: 0;
+	}
+
+	.footer-tip { padding: 20px; align-items: center; }
+	.tip-text { font-size: 12px; color: #bbb; text-align: center; }
+</style>

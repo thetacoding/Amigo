@@ -1,0 +1,228 @@
+<template>
+	<view class="page-container">
+		<view class="header-section">
+			<view class="search-bar">
+				<text class="search-icon">🔍</text>
+				<input class="search-input" v-model="searchKeyword" placeholder="搜索角色、Skill 或 Agent..." />
+			</view>
+			
+			<view class="stage-toggle">
+				<view :class="['stage-item', currentStage == 'stable' ? 'stage-active' : '']" 
+					@click="currentStage = 'stable'">
+					<text :class="['stage-text', currentStage == 'stable' ? 'text-white' : '']">精选广场</text>
+				</view>
+				<view :class="['stage-item', currentStage == 'experimental' ? 'stage-active' : '']" 
+					@click="currentStage = 'experimental'">
+					<text :class="['stage-text', currentStage == 'experimental' ? 'text-white' : '']">灵感空间</text>
+				</view>
+			</view>
+		</view>
+
+		<scroll-view class="tab-nav" :scroll-x="true" :show-scrollbar="false" :scroll-with-animation="true">
+			<view class="tab-scroll-wrapper">
+				<view v-for="(tab, index) in categories" :key="index" 
+					:class="['tab-item', activeTab == index ? 'tab-active' : '']"
+					@click="activeTab = index">
+					<text :class="['tab-text', activeTab == index ? 'active-text' : '']">{{tab}}</text>
+				</view>
+			</view>
+		</scroll-view>
+
+		<scroll-view class="content-body" scroll-y="true">
+			<view class="asset-grid">
+				<view class="asset-card" v-for="(item, index) in filteredAssets" :key="item.id" @click="handleCardClick(item)">
+					<view class="card-icon-wrap">
+						<text class="card-emoji">{{item.emoji}}</text>
+					</view>
+					<text class="card-name">{{item.name}}</text>
+					<text class="card-desc">{{item.desc}}</text>
+					
+					<view class="card-footer">
+						<text :class="['tag', getTagClass(item.cat)]">{{item.type}}</text>
+					</view>
+				</view>
+			</view>
+			<view v-if="filteredAssets.length == 0" class="empty-tip">
+				<text class="empty-text">未找到相关内容</text>
+			</view>
+			<view style="height: 40px;"></view>
+		</scroll-view>
+
+		<view v-if="showModal" class="modal-overlay" @click="showModal = false">
+			<view class="modal-content" @click.stop="">
+				<text class="modal-title">开启新会话</text>
+				<view class="template-info">
+					<text class="template-emoji">{{selectedItem?.emoji}}</text>
+					<text class="template-name">基于模板: {{selectedItem?.name}}</text>
+				</view>
+				<input class="modal-input" v-model="newInstanceName" placeholder="给它起个名字" focus="true" />
+				<view class="modal-btns">
+					<button class="btn-cancel" @click="showModal = false">取消</button>
+					<button class="btn-confirm" @click="confirmCreate">确认创建</button>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+	import { ref, computed, onMounted } from 'vue';
+	import { DBManager } from '@/database/DBManager';
+	import { Asset, ChatSession } from '@/database/interface';
+
+	const currentStage = ref('stable'); 
+	const activeTab = ref(0);
+	const searchKeyword = ref('');
+	const categories = ref(['全部', '智能角色', '智能助手', '实用技能', '模型中心']);
+	const assetsList = ref([] as Asset[]);
+	const showModal = ref(false);
+	const selectedItem = ref(null as Asset | null);
+	const newInstanceName = ref('');
+
+	onMounted(async () => { await refreshData(); });
+	onShow(async () => { await refreshData(); });
+	
+	const refreshData = async () => {
+		if (!DBManager.isReady()) { await DBManager.init(); }
+		assetsList.value = await DBManager.db.getAssets();
+	};
+
+	const filteredAssets = computed(() : Asset[] => {
+		return assetsList.value.filter(item => {
+			// 1. 确保 item.stage 存在（如果云端没传，默认为 'stable'）
+			const itemStage = item.stage ?? 'stable';
+			const matchStage = itemStage === currentStage.value;
+	
+			// 2. 确保分类匹配
+			const matchTab = activeTab.value === 0 || item.cat === categories.value[activeTab.value];
+	
+			// 3. 【核心修复】增加对 name 和 desc 的空值防御
+			const itemName = item.name ?? ""; // 如果为 null 则转为空字符串
+			const itemDesc = item.desc ?? "";
+			
+			const keyword = searchKeyword.value.toLowerCase();
+			const matchKeyword = itemName.toLowerCase().includes(keyword) || 
+								 itemDesc.toLowerCase().includes(keyword);
+	
+			return matchStage && matchTab && matchKeyword;
+		});
+	});
+
+	const handleCardClick = (item : Asset) => {
+		if (item.cat === '智能角色' || item.cat === '智能助手') {
+			openCreateModal(item);
+		} else if (item.cat === '实用技能') {
+			uni.showToast({ title: '功能开发中', icon: 'none' });
+		} else if (item.cat === '模型中心') {
+			// 修复点 2: 使用绝对路径跳转，并增加错误捕获
+			uni.navigateTo({ 
+				url: '/pages/settings/api-keys',
+				fail: (res) => {
+					console.error("跳转失败原因:", res.errMsg);
+					uni.showToast({ title: "页面跳转失败", icon: "none" });
+				}
+			});
+		}
+	};
+
+	const openCreateModal = (item : Asset) => {
+		selectedItem.value = item;
+		newInstanceName.value = item.name;
+		showModal.value = true;
+	};
+
+	const confirmCreate = async () => {
+		if (newInstanceName.value.trim() == '' || selectedItem.value == null) return;
+		const template = selectedItem.value!;
+		const newSession : ChatSession = {
+			id: "session_" + Date.now(),
+			title: newInstanceName.value,
+			lastMsg: '你好！我是' + template.name,
+			updateTime: Date.now(),
+			avatar: template.emoji,
+			templateId: template.id,
+			systemPrompt: template.systemPrompt
+		};
+		await DBManager.db.createSession(newSession);
+		DBManager.db.setCache('current_session', newSession);
+		showModal.value = false;
+		uni.navigateTo({ url: `/pages/chat/chat?id=${newSession.id}&title=${newSession.title}` });
+	};
+
+	const getTagClass = (cat : string) : string => {
+		if (cat === '智能角色') return 'tag-character';
+		if (cat === '智能助手') return 'tag-agent';
+		if (cat === '实用技能') return 'tag-skill';
+		if (cat === '模型中心') return 'tag-model';
+		return '';
+	};
+</script>
+
+<style>
+	.page-container { flex: 1; background-color: #f7f8fa; }
+	.header-section { background-color: #fff; padding-bottom: 10px; }
+	.search-bar { flex-direction: row; align-items: center; padding: 10px 15px; background-color: #f1f2f5; margin: 10px 15px; border-radius: 20px; }
+	.search-icon { margin-right: 8px; font-size: 14px; color: #999; }
+	.search-input { flex: 1; height: 30px; font-size: 14px; background-color: transparent; }
+	.stage-toggle { flex-direction: row; margin: 0 15px; background-color: #eee; border-radius: 8px; padding: 2px; }
+	.stage-item { flex: 1; padding: 6px 0; align-items: center; border-radius: 6px; }
+	.stage-active { background-color: #007aff; }
+	.stage-text { font-size: 13px; color: #666; }
+	.text-white { color: #fff; font-weight: bold; }
+
+	/* 修复点 3: 强制 tab-scroll-wrapper 宽度由内容撑开，不换行 */
+	.tab-nav { width: 100%; background-color: #fff; border-bottom: 0.5px solid #eee; height: 44px; white-space: nowrap; }
+	.tab-scroll-wrapper { 
+		display: flex; 
+		flex-direction: row; 
+		flex-wrap: nowrap; /* 绝对不换行 */
+		padding: 0 15px;
+		height: 100%;
+		align-items: center; /* 垂直居中 */
+		width: max-content; /* 关键：让宽度由内容决定，撑开滚动区域 */
+	}
+	.tab-item { 
+		padding: 4px 16px;
+		margin-right: 10px;
+		border-radius: 15px;
+		/* 核心属性：防止 Flex 容器为了挤进屏幕而压缩标签宽度 */
+		flex-shrink: 0;
+	}
+	.tab-active { background-color: #007aff; }
+	.tab-text {
+	    font-size: 14px;
+	    color: #666;
+	    line-height: 1; /* 确保文字不撑高容器 */
+	}
+	
+	.active-text {
+	    color: #fff;
+	    font-weight: bold;
+	}
+
+	.content-body { flex: 1; padding: 10px; }
+	.asset-grid { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+	.asset-card { width: 48%; background-color: #fff; border-radius: 12px; padding: 15px; margin-bottom: 12px; }
+	.card-icon-wrap { width: 44px; height: 44px; background-color: #f0f7ff; border-radius: 10px; justify-content: center; align-items: center; margin-bottom: 10px; }
+	.card-emoji { font-size: 24px; }
+	.card-name { font-size: 15px; font-weight: bold; color: #333; }
+	.card-desc { font-size: 11px; color: #999; line-height: 16px; height: 32px; overflow: hidden; margin-top: 4px; }
+	.card-footer { margin-top: 10px; }
+	.tag { font-size: 10px; padding: 1px 4px; border-radius: 3px; border-width: 0.5px; }
+	.tag-character { color: #007aff; border-color: #007aff; }
+	.tag-agent { color: #5856d6; border-color: #5856d6; }
+	.tag-skill { color: #34c759; border-color: #34c759; }
+	.tag-model { color: #ff9500; border-color: #ff9500; }
+	.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,0.4); justify-content: center; align-items: center; z-index: 999; }
+	.modal-content { width: 80%; background-color: #fff; border-radius: 16px; padding: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+	.modal-title { font-size: 18px; font-weight: bold; text-align: center; margin-bottom: 20px; color: #333; }
+	.template-info { flex-direction: row; align-items: center; background-color: #f8f9fa; padding: 12px; border-radius: 10px; margin-bottom: 20px; }
+	.template-emoji { font-size: 24px; margin-right: 12px; }
+	.template-name { font-size: 14px; color: #666; }
+	.modal-input { height: 44px; border: 1px solid #eee; border-radius: 8px; padding: 0 12px; margin-bottom: 20px; font-size: 15px; }
+	.modal-btns { flex-direction: row; justify-content: space-between; }
+	.btn-cancel { width: 46%; background-color: #f5f5f5; color: #666; border-radius: 8px; font-size: 14px; }
+	.btn-confirm { width: 46%; background-color: #007aff; color: #fff; border-radius: 8px; font-size: 14px; }
+	.empty-tip { padding: 50px; align-items: center; }
+	.empty-text { color: #ccc; font-size: 14px; }
+</style>

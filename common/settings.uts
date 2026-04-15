@@ -1,0 +1,21 @@
+/**
+ * 聊天逻辑相关配置
+ */
+export const CHAT_CONFIG = {
+    // 是否开启上下文压缩（发送给 AI 时保留多少轮对话）
+    CONTEXT_WINDOW_SIZE: 10,
+    
+    // 输入框是否默认获取焦点
+    AUTO_FOCUS: true,
+    
+    // 发送消息后是否自动滚动到底部
+    AUTO_SCROLL: true
+};
+
+/**
+ * 网络请求相关配置
+ */
+export const NETWORK_CONFIG = {
+    TIMEOUT: 30000, // 30秒超时
+    BASE_URL: 'https://api.openai.com/v1'
+};

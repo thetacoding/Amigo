@@ -1,0 +1,51 @@
+<template>
+	<scroll-view class="about-container" scroll-y="true">
+		<view class="logo-area">
+			<view class="app-icon">🤖</view>
+			<text class="app-name">UTS AI Assistant</text>
+			<text class="app-version">Version 1.0.0 (Build 2026)</text>
+		</view>
+
+		<view class="content-section">
+			<text class="section-title">我们的愿景</text>
+			<text class="paragraph">我们致力于构建一个极致纯净、高效的跨平台 AI 客户端。基于 uni-app x 的原生渲染能力，让你在移动端也能获得丝滑的对话体验。</text>
+			
+			<text class="section-title">核心价值</text>
+			<view class="point-item">
+				<text class="point-dot">●</text>
+				<text class="point-text">隐私至上：所有对话记录仅保存在本地内存与存储中。</text>
+			</view>
+			<view class="point-item">
+				<text class="point-dot">●</text>
+				<text class="point-text">多模型集成：支持主流大模型，一个 App 搞定所有 AI。</text>
+			</view>
+			<view class="point-item">
+				<text class="point-dot">●</text>
+				<text class="point-text">开发者友好：本项目采用 UTS 编写，为移动端原生开发探索新可能。</text>
+			</view>
+		</view>
+
+		<view class="copyright">
+			<text class="copy-text">© 2026 YourProject Team. All Rights Reserved.</text>
+		</view>
+	</scroll-view>
+</template>
+
+<style>
+	.about-container { flex: 1; background-color: #fff; }
+	.logo-area { align-items: center; padding: 50px 0; border-bottom: 0.5px solid #f0f0f0; }
+	.app-icon { width: 80px; height: 80px; background-color: #007aff; border-radius: 20px; text-align: center; line-height: 80px; font-size: 40px; }
+	.app-name { font-size: 20px; font-weight: bold; color: #333; margin-top: 15px; }
+	.app-version { font-size: 12px; color: #999; margin-top: 5px; }
+
+	.content-section { padding: 30px 20px; }
+	.section-title { font-size: 17px; font-weight: bold; color: #333; margin-bottom: 12px; margin-top: 20px; border-left: 4px solid #007aff; padding-left: 10px; }
+	.paragraph { font-size: 15px; color: #666; line-height: 24px; margin-bottom: 15px; }
+	
+	.point-item { flex-direction: row; margin-bottom: 10px; }
+	.point-dot { color: #007aff; margin-right: 8px; font-size: 14px; }
+	.point-text { flex: 1; font-size: 14px; color: #555; line-height: 20px; }
+
+	.copyright { padding: 40px 0; align-items: center; }
+	.copy-text { font-size: 11px; color: #ccc; }
+</style>

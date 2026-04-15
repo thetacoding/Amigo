@@ -1,0 +1,39 @@
+<template>
+	<view class="support-container">
+		<view class="heart-icon">❤️</view>
+		<text class="thanks-title">感谢你的支持</text>
+		<text class="thanks-desc">本项目的持续开发离不开你的鼓励。如果你觉得这个工具有所帮助，欢迎请作者喝杯咖啡，这将激励我开发出更多有趣的功能！</text>
+		
+		<view class="qr-section">
+			<view class="qr-card">
+				<view class="qr-placeholder">
+					<text class="qr-text">微信收款码</text>
+				</view>
+				<text class="qr-label">WeChat Pay</text>
+			</view>
+			<view class="qr-card">
+				<view class="qr-placeholder">
+					<text class="qr-text">支付宝收款码</text>
+				</view>
+				<text class="qr-label">Alipay</text>
+			</view>
+		</view>
+		
+		<text class="footer-wish">祝你今天过得愉快！✨</text>
+	</view>
+</template>
+
+<style>
+	.support-container { flex: 1; background-color: #fff; align-items: center; padding: 40px 25px; }
+	.heart-icon { font-size: 50px; margin-bottom: 10px; }
+	.thanks-title { font-size: 22px; font-weight: bold; color: #333; margin-bottom: 15px; }
+	.thanks-desc { font-size: 14px; color: #666; line-height: 22px; text-align: center; }
+	
+	.qr-section { flex-direction: row; margin-top: 40px; width: 100%; justify-content: space-around; }
+	.qr-card { align-items: center; }
+	.qr-placeholder { width: 140px; height: 140px; background-color: #f5f5f5; border-radius: 12px; justify-content: center; align-items: center; border: 1px dashed #ccc; }
+	.qr-text { font-size: 12px; color: #999; }
+	.qr-label { margin-top: 10px; font-size: 13px; color: #333; }
+	
+	.footer-wish { margin-top: 60px; font-size: 14px; color: #007aff; font-style: italic; }
+</style>

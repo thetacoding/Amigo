@@ -1,0 +1,7 @@
+{
+  "name": "aimigo-config",
+  "dependencies": {},
+  "extensions": {
+    "uni-cloud-jql": {}
+  }
+}

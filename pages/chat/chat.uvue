@@ -1,0 +1,302 @@
+<template>
+	<view class="container">
+		<view class="header">
+			<view class="header-content">
+				<text class="title">{{ sessionTitle }}</text>
+				<text class="model-badge">{{ currentModel }}</text>
+			</view>
+		</view>
+
+		<scroll-view class="chat-body" scroll-y="true" :scroll-into-view="lastMsgId" :scroll-with-animation="true">
+			<view v-for="(msg, index) in msgList" :key="index" :id="'msg-' + index" :class="['msg-row', msg.role == 'user' ? 'user' : 'ai']">
+				<view class="bubble" :style="{ maxWidth: bubbleMaxWidth }">
+					<text class="msg-text">{{ msg.content }}</text>
+				</view>
+			</view>
+			<view id="bottom-pad" style="height: 20px;"></view>
+		</scroll-view>
+
+		<view class="footer">
+			<view v-if="isThinking" class="thinking-loader">
+				<text class="loader-text">AmiGo 正在思考...</text>
+			</view>
+			<view class="input-row">
+				<input class="input-box" v-model="inputText" :disabled="isThinking" :placeholder="isThinking ? '等待回复中...' : '向 ' + sessionTitle + ' 提问...'" confirm-type="send" @confirm="handleSend" />
+				<button class="send-btn" :disabled="isThinking" @click="handleSend">发送</button>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+	import { ref, onMounted, nextTick } from 'vue';
+	import { DBManager } from '@/database/DBManager';
+	import { ChatMessage } from '@/database/interface'; // 确保引入了之前定义的接口
+	import { CHAT_CONSTANTS, GENERAL_CONSTANTS, STORAGE_KEYS } from '@/common/constants';
+	import { ChatRequestParams, CloudManager } from '@/services/CloudManager'; // 建议将云调用封装到此处
+
+	const bubbleMaxWidth = (uni.getSystemInfoSync().windowWidth * 0.8) + 'px';
+
+	// 状态变量
+	const sessionId = ref('');
+	const sessionTitle = ref('AmiGo');
+	const currentModel = ref('qwen-turbo'); // 默认模型
+	const currentProvider = ref('aliyun'); // 默认供应商
+	const lastMsgId = ref('');
+	const inputText = ref('');
+	const msgList = ref([] as any[]);
+	const isThinking = ref(false);
+	
+	const scrollToBottom = async () => {
+		await nextTick();
+		lastMsgId.value = 'msg-' + (msgList.value.length - 1);
+	};
+	
+	const loadHistory = async () => {
+		// 建议：在这里调用你之前实现的接口
+		const size = GENERAL_CONSTANTS.DEFAULT_HISTORY_SIZE;
+		const history = await DBManager.db.getHistory(sessionId.value, size, 0);
+		if (history.length > 0) {
+			msgList.value = history;
+			scrollToBottom();
+		} else {
+			// 如果没历史，给个欢迎语
+			const presetMsg : ChatMessage = {
+				role: CHAT_CONSTANTS.ROLE_ASSISTANT, 
+				content: `你好！我是 ${sessionTitle.value}，很高兴见到你。`,
+				timestamp: Date.now(),
+				sessionId: sessionId.value,
+				type: CHAT_CONSTANTS.MSG_PRESET
+			}
+			msgList.value.push(presetMsg);
+		}
+	};
+
+	onLoad((options) => {
+		if (options['id'] != null) {
+			sessionId.value = options['id'] as string;
+			sessionTitle.value = options['title'] as string;
+			// 实际开发中，这里应该从 Session 对象里获取该会话绑定的 model 和 provider
+			loadHistory();
+		}
+	});
+
+	const handleSend = async () => {
+		if (inputText.value.trim() == '' || isThinking.value) return;
+		
+		const userContent = inputText.value;
+		const userMsg : ChatMessage = {
+			role: CHAT_CONSTANTS.ROLE_USER,
+			content: userContent,
+			timestamp: Date.now(),
+			sessionId: sessionId.value,
+			type: CHAT_CONSTANTS.MSG_CHAT
+		};
+
+		msgList.value.push(userMsg);
+		inputText.value = '';
+		scrollToBottom();
+
+		// 保存到本地
+		DBManager.db.saveMessage(userMsg);
+
+		// 执行 AI 调用
+		callAIProxy(userContent);
+	};
+
+	const callAIProxy = async (prompt : string) => {
+		isThinking.value = true;
+		
+		// 1. 获取用户配置的 API Key (从 DBManager.prefs 获取)
+		const userApiKey = await DBManager.prefs.get(STORAGE_KEYS.API_KEY_ALIYUN) ?? '';
+		
+		// if (!userApiKey) {
+		// 	pushErrorMessage("未检测到 API Key，请前往‘我的-API设置’配置。");
+		// 	isThinking.value = false;
+		// 	return;
+		// }
+
+		// 2. 准备符合云函数网关要求的参数
+		const requestParams : ChatRequestParams = {
+			provider: currentProvider.value,
+			apiKey: userApiKey,
+			model: currentModel.value,
+			messages: prepareMessagesForAI(msgList.value),
+			options: {
+				temperature: 0.7,
+				systemPrompt: `你是一个贴心的 AI 助手，你的名字叫 ${sessionTitle.value}。`
+			}
+		};
+
+		// 3. 调用云函数
+		try {
+			myCloud = uniCloud.init({
+				provider: 'aliyun',
+				spaceId: 'mp-96a32bf4-ac4e-4a2e-a4f1-b9161de8f72b',
+				clientSecret: '/uYywMiDlWiy2qzqfuLxSw=='
+			});
+			const res = await myCloud.callFunction({
+				name: 'amigo-chat',
+				data: (requestParams as any) as UTSJSONObject
+			});
+
+			// 3.1 先通过 any 中转类型转换
+			console.log("get res")
+			const result = res.result as any;
+			console.log("convert res")
+			
+			// 2. 使用 Map 的 get 方法安全取值
+			// 注意：result.get('code') 返回的是 any，需要判断或转换
+			if (result != null) {
+				// 2. 使用中括号访问，这在 UTS 中对对象和 Map 都通用
+				const code = result["code"];
+				const reply = result["reply"];
+				const msg = result["msg"];
+			    console.log(`解析成功: code=${code}, reply=${reply}`);
+				
+			    const aiReply = result.get('reply') as string | null;
+				console.log("reply is" + aiReply)
+				
+				if (code == 0 || code == "0") {
+					if (reply != null) {
+						pushAIMessage(reply as string);
+					} else {
+						pushErrorMessage("AI 思考后保持了沉默...");
+					}
+				} else {
+					pushErrorMessage("服务异常: " + (msg ?? "未知错误"));
+				}
+			} else {
+			    const errorMsg = result.get('msg') as string | null;
+			    pushErrorMessage("服务异常: " + (errorMsg ?? "未知错误"));
+			}
+		} catch (err : any) {
+			// 这样能打印出 err 里的所有属性，包括 message 和 stack
+			console.error("❌ 调用异常详情:", JSON.stringify(err));
+			pushErrorMessage("请求失败，请稍后再试");
+		} finally {
+			isThinking.value = false;
+			scrollToBottom();
+		}
+	};
+
+	// 辅助方法：添加 AI 消息
+	const pushAIMessage = (content : string) => {
+		const aiMsg : ChatMessage = {
+			role: CHAT_CONSTANTS.ROLE_ASSISTANT,
+			content: content,
+			timestamp: Date.now(),
+			sessionId: sessionId.value,
+			type: CHAT_CONSTANTS.MSG_CHAT
+		};
+		msgList.value.push(aiMsg);
+		DBManager.db.saveMessage(aiMsg);
+	};
+
+	// 辅助方法：添加错误提示
+	const pushErrorMessage = (info : string) => {
+		msgList.value.push({
+			role: 'assistant',
+			content: "❌ " + info,
+			type: CHAT_CONSTANTS.MSG_CHAT
+		});
+	};
+
+	const prepareMessagesForAI = (list : any[]) : any[] => {
+		// 过滤掉预设欢迎语，并限制只传最近 10 条上下文，节省 Token
+		return list.filter(item => item.type === CHAT_CONSTANTS.MSG_CHAT)
+			.slice(-10) 
+			.map(item => {
+				return {
+					role: item.role,
+					content: item.content
+				};
+			});
+	};
+</script>
+
+<style>
+    /* 基础布局：全屏显示 */
+    .container {
+    	display: flex;
+    	flex-direction: column;
+    	height: 100%; /* 或者使用 flex: 1 */
+    	background-color: #f5f5f5;
+    }
+    
+    .header {
+    	height: 44px;
+    	justify-content: center;
+    	align-items: center;
+    	background-color: #ffffff;
+    	border-bottom: 1px solid #eeeeee;
+    }
+    .title { font-size: 18px; font-weight: bold; color: #333; }
+    
+    /* 聊天区域高度自适应 */
+    .chat-body {
+    	flex: 1; /* 关键：自动拉伸填满空白 */
+    	width: 100%;
+    	padding: 10px;
+    }
+    
+    /* 消息行布局 */
+    .msg-row { margin-bottom: 15px; flex-direction: row; }
+    .user { justify-content: flex-end; } /* 用户消息靠右 */
+    .ai { justify-content: flex-start; }  /* AI 消息靠左 */
+    
+    /* 气泡样式 */
+    .bubble { max-width: 80%; padding: 10px 15px; border-radius: 10px; }
+    .user .bubble { background-color: #007AFF; }
+    .ai .bubble { background-color: #FFFFFF; border: 1px solid #E0E0E0; }
+    
+    .msg-text { font-size: 16px; }
+    .user .msg-text { color: #FFFFFF; }
+    .ai .msg-text { color: #333333; }
+    
+    /* 底部输入框 */
+    .footer {
+    	padding: 10px 15px;
+    	background-color: #ffffff;
+    	border-top: 1px solid #eeeeee;
+    	display: flex;
+    	flex-direction: row;
+    	align-items: center;
+    	/* 适配全面屏（如 iPhone）底部安全区 */
+    	padding-bottom: 25px; 
+    }
+    .input-box {
+    	flex: 1;
+    	height: 40px;
+    	background-color: #f8f8f8;
+    	border-radius: 20px;
+    	padding: 0 15px;
+    	margin-right: 10px;
+    }
+    .send-btn {
+    	width: 80px;
+    	height: 40px;
+    	border-radius: 20px;
+    	background-color: #007AFF;
+    	color: #ffffff;
+    	font-size: 14px;
+    }
+    
+    .header-content { align-items: center; }
+    .model-badge { 
+        font-size: 10px; 
+        background-color: #f0f0f0; 
+        color: #999; 
+        padding: 2px 6px; 
+        border-radius: 4px; 
+        margin-top: 2px;
+    }
+
+    .thinking-loader { padding: 5px 15px; }
+    .loader-text { font-size: 12px; color: #007AFF; font-style: italic; }
+    
+    .input-row { flex-direction: row; align-items: center; flex: 1; }
+    
+    /* 修复安卓端 max-width 不支持百分比的问题 */
+    /* 这里的 bubbleMaxWidth 在 JS 里动态计算了 */
+</style>

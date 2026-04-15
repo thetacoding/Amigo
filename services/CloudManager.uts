@@ -1,0 +1,83 @@
+
+
+/**
+ * 消息扩展配置项（如：temperature, max_tokens 等）
+ */
+export type ChatOptions = {
+	systemPrompt ?: string;
+	temperature ?: number;
+	max_tokens ?: number;
+	top_p ?: number;
+	// 以后想加什么参数，直接在这里扩展
+};
+
+/**
+ * 发送到云函数的完整请求参数
+ */
+export type ChatRequestParams = {
+	provider : string;      // 厂家：aliyun, openai, deepseek 等
+	apiKey : string;        // 用户自己的 Key
+	model : string;         // 模型：qwen-turbo, gpt-4o 等
+	messages : any[];       // 这里的 any[] 建议换成你之前的 ChatMessage[]
+	options ?: ChatOptions; // 扩展参数
+};
+
+export class CloudManager {
+	
+	private static _instance : any = null;
+	
+	static get() : any {
+		if (this._instance == null) {
+			this._instance = uniCloud.init({
+				provider: 'aliyun',
+				spaceId: 'mp-96a32bf4-ac4e-4a2e-a4f1-b9161de8f72b',
+				clientSecret: '/uYywMiDlWiy2qzqfuLxSw=='
+			});
+		}
+		return this._instance;
+	}
+	
+	/**
+	 * 获取云端资产（角色、技能）
+	 */
+	static async fetchRemoteAssets() : Promise<any> {
+		const res = await this._instance.callFunction({
+			name: 'amigo-config',
+			data: { action: 'getAssets' }
+		});
+		return res.result;
+	}
+	
+	/**
+	 * 获取云端支持的模型
+	 */
+	static async fetchRemoteModels() : Promise<any> {
+		const res = await this._instance.callFunction({
+			name: 'amigo-config',
+			data: { action: 'getModels' }
+		});
+		return res.result;
+	}
+	
+	/**
+	 * 发起对话请求
+	 */
+	static async sendChatMessage(params : ChatRequestParams) : Promise<any> {
+		try {
+			const res = await this._instance.callFunction({
+				name: 'amigo-chat',
+				data: {
+					provider: params.provider,
+					apiKey: params.apiKey,
+					model: params.model,
+					messages: params.messages,
+					options: params.options
+				}
+			});
+			return res.result;
+		} catch (e) {
+			console.error("云函数调用失败:", e);
+			return { code: 500, msg: "网络请求失败" };
+		}
+	}
+}

@@ -1,0 +1,75 @@
+import { ChatMessage, ChatSession, Asset, IAppRepo } from '../interface';
+
+export class MemoryAppRepo implements IAppRepo {
+    private tableAssets : Asset[] = [];
+    private tableSessions : ChatSession[] = [];
+    private tableMessages = new Map<string, ChatMessage[]>();
+	
+	// 全局共享缓存池
+	private globalCache = new Map<string, any>();
+
+    async init() : Promise<void> {
+        console.log("🚀 [MemoryAppRepo] 应用数据中枢初始化成功");
+        return Promise.resolve();
+    }
+	
+	// --- 缓存操作 (同步执行，无需 Promise) ---
+	setCache(key : string, value : any) : void {
+		this.globalCache.set(key, value);
+	}
+
+	getCache(key : string) : any | null {
+		return this.globalCache.get(key) || null;
+	}
+
+	removeCache(key : string) : void {
+		this.globalCache.delete(key);
+	}
+
+    // --- 模板操作 ---
+    async saveAsset(asset : Asset) : Promise<void> {
+        this.tableAssets.push(asset);
+        return Promise.resolve();
+    }
+
+    async getAssets() : Promise<Asset[]> {
+        return Promise.resolve(this.tableAssets);
+    }
+
+    // --- 会话操作 ---
+    async getSessions() : Promise<ChatSession[]> {
+        // 返回按时间倒序的会话
+        return Promise.resolve(this.tableSessions.slice().sort((a, b) => b.updateTime - a.updateTime));
+    }
+
+    async createSession(session : ChatSession) : Promise<void> {
+        this.tableSessions.push(session);
+        return Promise.resolve();
+    }
+
+    async updateSessionLastMsg(sessionId : string, lastMsg : string) : Promise<void> {
+        const session = this.tableSessions.find(s => s.id === sessionId);
+        if (session != null) {
+            session.lastMsg = lastMsg;
+            session.updateTime = Date.now();
+        }
+        return Promise.resolve();
+    }
+
+    // --- 消息操作 ---
+    async saveMessage(msg : ChatMessage) : Promise<boolean> {
+        if (!this.tableMessages.has(msg.sessionId)) {
+            this.tableMessages.set(msg.sessionId, []);
+        }
+        this.tableMessages.get(msg.sessionId)!.push(msg);
+        // 同时更新会话列表的最后一条消息
+        await this.updateSessionLastMsg(msg.sessionId, msg.content);
+        return Promise.resolve(true);
+    }
+
+    async getHistory(sessionId : string, limit : number, offset : number) : Promise<ChatMessage[]> {
+        const list = this.tableMessages.get(sessionId) || [];
+        const history = list.slice().reverse().slice(offset, offset + limit).reverse();
+        return Promise.resolve(history);
+    }
+}

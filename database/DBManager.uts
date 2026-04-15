@@ -1,0 +1,130 @@
+import { CloudManager } from '@/services/CloudManager';
+import { MemoryAppRepo } from './implementations/MemoryAppRepo';
+import { StoragePreferenceRepo } from './implementations/StoragePreferenceRepo';
+import { IAppRepo, Asset, ChatSession, IPreferenceRepo } from './interface';
+
+export class DBManager {
+	
+	// 1. 改为立即初始化，确保任何时候访问都不会是 undefined
+	static prefs : IPreferenceRepo = new StoragePreferenceRepo();
+	static db : IAppRepo = new MemoryAppRepo();
+	
+	// 信号灯：记录是否初始化完成
+	private static _isInitialized = false;
+	private static _initPromise : Promise<void> | null = null;
+
+    static async init() {
+        console.log("🛠️ DBManager 开始初始化...");
+		
+		// 防止重复初始化
+		if (this._initPromise != null) return this._initPromise;
+
+        this._initPromise = (async () => {
+			console.log("🛠️ [DBManager] 启动数据装载...");
+			await this.db.init();
+			
+			// 2. 从云端拉取资产配置
+			try {
+				await this.syncCloudAssets();
+			} catch (e) {
+				console.error("❌ [DBManager] 云端同步失败，尝试加载本地兜底数据", e);
+				await this.seedData();
+			}
+			
+			this._isInitialized = true;
+			console.log("✅ [DBManager] 装载完成，信号灯已变绿");
+		})();
+
+		return this._initPromise;
+    }
+	
+	/**
+	 * 核心方法：从云端获取资产并存入本地数据库
+	 */
+	private static async syncCloudAssets() {
+		// 延迟 500ms，确保底层网络模块已完全 Ready
+		await new Promise((resolve) => setTimeout(resolve, 3000));
+		// 调用 amigo-config 获取所有配置
+		
+		try {
+			this.seedData()
+			console.log("🔍 [Debug] 判断 CloudManager.get() 是否为 null")
+			// if CloudManager.get() == null {
+			// 	console.log("🔍 [Debug] uniCloud还未初始化")
+			// }
+			// console.log("🔍 [Debug] 发起请求前的 SpaceId:", CloudManager.get().getOptions().spaceId);
+			const res = await (uniCloud as any).callFunction({
+				name: 'aimigo-config',
+				data: { action: 'getAssets' },
+				// 显式指定空间信息，这会覆盖全局的“本地调试”设置
+				spaceId: 'mp-96a32bf4-ac4e-4a2e-a4f1-b9161de8f72b',
+				clientSecret: '/uYywMiDlWiy2qzqfuLxSw==',
+				provider: 'aliyun'
+			});
+			console.log("📡 [DBManager] 收到响应:", JSON.stringify(res));
+			
+			const result = res.result as any;
+			if (result.code === 0 && result.data != null) {
+				const remoteData = result.data as Map<string, any>;
+				const characters = remoteData['characters'] as Asset[];
+				const skills = remoteData['skills'] as Asset[];
+				
+				// 合并所有资产
+				const allAssets : Asset[] = characters.concat(skills);
+				
+				// 存入本地内存数据库
+				for (const asset of allAssets) {
+					await this.db.saveAsset(asset);
+				}
+				
+				console.log(`📡 云端同步成功：共加载 ${allAssets.length} 条资产`);
+			}
+		} catch (err : any) {
+			console.error("❌ [DBManager] 错误消息 (message):", err.message);
+		}
+	}
+	
+	// 辅助方法：供页面检查状态
+	static isReady() : boolean {
+		return this._isInitialized;
+	}
+	
+	private static async seedData() {
+		// --- A. 预置广场资产 (Assets) ---
+		const defaultAssets : Asset[] = [
+			// 智能角色：侧重人设
+			{ id: 't1', name: '英语陪练', desc: '纯正口音，陪你聊遍各种话题', type: '角色', emoji: '🇬🇧', cat: '智能角色', stage: 'stable', systemPrompt: '你是一个资深英语老师...' },
+			// Agent：侧重任务执行
+			{ id: 't2', name: '调研助手', desc: '输入主题，自动搜集并整理资料', type: 'Agent', emoji: '🔍', cat: '智能助手', stage: 'stable', systemPrompt: '你是一个调研助手，请调用搜索工具完成任务...' },
+			// 实用技能：功能性工具
+			{ id: 't3', name: '联网搜索', desc: '让 AI 实时访问互联网获取新闻', type: 'Skill', emoji: '🌐', cat: '实用技能', stage: 'stable', systemPrompt: '' },
+			// 模型中心：基座能力
+			{ id: 't4', name: 'GPT-4o', desc: 'OpenAI 最强多模态模型', type: 'Model', emoji: '🧠', cat: '模型中心', stage: 'stable', systemPrompt: '' }
+		];
+
+		for (const asset of defaultAssets) {
+			await this.db.saveAsset(asset);
+		}
+		console.log(`🌱 成功播种 ${defaultAssets.length} 条资产数据`);
+
+		// --- B. 预置会话列表 (Sessions) ---
+		// 这里的 ID 建议固定，方便开发调试
+		const initialSessions : ChatSession[] = [
+			{ 
+				id: '1', title: '英语陪练', lastMsg: 'Hello! How can I help you?', 
+				updateTime: Date.now(), avatar: '🇬🇧', templateId: 't1', 
+				systemPrompt: '你是一个专业的英语外教...' 
+			},
+			{ 
+				id: '2', title: '代码医生', lastMsg: '这段代码的 Bug 在第 5 行...', 
+				updateTime: Date.now() - 3600000, avatar: '💻', templateId: 't2', 
+				systemPrompt: '你是一个资深全栈工程师...' 
+			}
+		];
+
+		for (const session of initialSessions) {
+			await this.db.createSession(session);
+		}
+		console.log(`🌱 成功播种 ${initialSessions.length} 条会话数据`);
+	}
+}

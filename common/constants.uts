@@ -1,0 +1,41 @@
+/**
+ * 全局持久化存储的 Key 定义
+ * 统一管理，防止在不同页面写错字符串导致拿不到数据
+ */
+export const STORAGE_KEYS = {
+	API_KEY_ALIYUN: 'user_aliyun_api_key',
+    API_KEY_OPENAI: 'user_openai_api_key',
+    API_KEY_DEEPSEEK: 'user_deepseek_api_key',
+    USER_SETTINGS: 'app_user_settings',
+    LAST_SESSION_ID: 'last_active_session_id'
+};
+
+/**
+ * 页面跳转
+ */
+export const PAGE_ROUTES = {
+    MIND_INDEX: '/pages/mine/mine',
+	API_KEYS: '/pages/settings/api-keys',    // 模型中心/API设置
+	GENERAL_SETTINGS: '/pages/settings/general', // 通用设置
+	SUPPORT: '/pages/mine/support',          // 独占一页的打赏/支持
+	ABOUT: '/pages/mine/about',              // 关于项目
+};
+
+/**
+ * 业务常量
+ */
+export const CHAT_CONSTANTS = {
+	ROLE_ASSISTANT: 'assistant',
+	ROLE_USER: 'user',
+	MSG_CHAT: 'chat',
+	MSG_PRESET: 'preset',
+    MAX_INPUT_LENGTH: 2000,   // 最大输入字符数
+    DEFAULT_AVATAR: '🤖'      // 默认机器人头像
+};
+
+/**
+ * 通用设置常量
+ */
+export const GENERAL_CONSTANTS = {
+	DEFAULT_HISTORY_SIZE: 'default_history_size',	// 设置会话中历史消息加载数量
+};

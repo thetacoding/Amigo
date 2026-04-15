@@ -1,0 +1,39 @@
+// database/implementations/StoragePreferenceRepo.uts
+import { IPreferenceRepo } from '../interface';
+
+export class StoragePreferenceRepo implements IPreferenceRepo {
+    
+    async get(key : string) : Promise<any | null> {
+        try {
+            const res = uni.getStorageSync(key);
+            // uni-app x 中，如果键不存在通常返回空字符串或 null
+            if (res == null || res == "") {
+                return Promise.resolve(null);
+            }
+            return Promise.resolve(res);
+        } catch (e) {
+            console.error(`[Prefs] 读取失败 key: ${key}`, e);
+            return Promise.resolve(null);
+        }
+    }
+
+    async set(key : string, value : any) : Promise<void> {
+        try {
+            uni.setStorageSync(key, value);
+            return Promise.resolve();
+        } catch (e) {
+            console.error(`[Prefs] 保存失败 key: ${key}`, e);
+            return Promise.reject(e);
+        }
+    }
+
+    async remove(key : string) : Promise<void> {
+        try {
+            uni.removeStorageSync(key);
+            return Promise.resolve();
+        } catch (e) {
+            console.error(`[Prefs] 删除失败 key: ${key}`, e);
+            return Promise.resolve();
+        }
+    }
+}
