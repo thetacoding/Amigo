@@ -17,7 +17,7 @@ export type ChatSession = {
     id : string;
     title : string;
     lastMsg : string;
-    updateTime : number;
+    updateTime : number;	
     avatar : string;
     templateId : string | null; // 关联的模板ID
     systemPrompt : string; // 实例化时拷贝模板的，后续可被用户个性化修改

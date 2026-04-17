@@ -2,6 +2,7 @@ import { CloudManager } from '@/services/CloudManager';
 import { MemoryAppRepo } from './implementations/MemoryAppRepo';
 import { StoragePreferenceRepo } from './implementations/StoragePreferenceRepo';
 import { IAppRepo, Asset, ChatSession, IPreferenceRepo } from './interface';
+import { request } from '@/utils/request.js';
 
 export class DBManager {
 	
@@ -39,6 +40,63 @@ export class DBManager {
     }
 	
 	/**
+	 * 装饰资产：为列表中的每个对象注入 type 字段
+	 */
+	private static decorateAssets(list: any[], type: string): Asset[] {
+	    if (!list || !Array.isArray(list)) return [];
+	    
+	    return list.map(item => {
+	        // 使用展开运算符保留原属性，并覆盖/注入 type
+	        return {
+	            ...item,
+	            type: type
+	        } as Asset;
+	    });
+	}
+	
+	/**
+	 * [配置域] 处理 App 全局配置
+	 */
+	private static async processAppConfig(config: any) {
+	    if (!config) return;
+	    this.db.setCache("config", config);
+	}
+	
+	/**
+	 * [资产域] 处理所有资产（你之前的逻辑）
+	 */
+	private static async processAssets(assets: Asset[]) {
+	    // 1. 分别装饰各类资产
+	    const characters = this.decorateAssets(assets['characters'], '角色');
+	    const skills = this.decorateAssets(assets['skills'], 'Skill');
+	    const agents = this.decorateAssets(assets['agents'], 'Agent');
+	    
+	    // 2. 合并已处理的资产
+	    const allAssets: Asset[] = [...characters, ...skills, ...agents];
+	    
+	    if (allAssets.length === 0) {
+	    	console.warn("⚠️ [DBManager] 云端未返回任何有效资产");
+	    	return;
+	    }
+	    
+	    // 3. 存入本地内存数据库
+	    for (const asset of allAssets) {
+	    	await this.db.saveAsset(asset);
+	    }
+	}
+	
+	/**
+	 * [会话域] 处理预置会话
+	 */
+	private static async processChatSessions(sessions: any[]) {
+	    if (!sessions || sessions.length === 0) return;
+	    // 装饰并存储
+	    for (const session of sessions) {
+	    	await this.db.createSession(session);
+	    }
+	}
+	
+	/**
 	 * 核心方法：从云端获取资产并存入本地数据库
 	 */
 	private static async syncCloudAssets() {
@@ -47,38 +105,18 @@ export class DBManager {
 		// 调用 amigo-config 获取所有配置
 		
 		try {
-			this.seedData()
-			console.log("🔍 [Debug] 判断 CloudManager.get() 是否为 null")
-			// if CloudManager.get() == null {
-			// 	console.log("🔍 [Debug] uniCloud还未初始化")
-			// }
-			// console.log("🔍 [Debug] 发起请求前的 SpaceId:", CloudManager.get().getOptions().spaceId);
-			const res = await (uniCloud as any).callFunction({
-				name: 'aimigo-config',
-				data: { action: 'getAssets' },
-				// 显式指定空间信息，这会覆盖全局的“本地调试”设置
-				spaceId: 'mp-96a32bf4-ac4e-4a2e-a4f1-b9161de8f72b',
-				clientSecret: '/uYywMiDlWiy2qzqfuLxSw==',
-				provider: 'aliyun'
-			});
+			// this.seedData()
+			const res = await request({ url: '/api/v1_app/assets/all' });
 			console.log("📡 [DBManager] 收到响应:", JSON.stringify(res));
 			
-			const result = res.result as any;
-			if (result.code === 0 && result.data != null) {
-				const remoteData = result.data as Map<string, any>;
-				const characters = remoteData['characters'] as Asset[];
-				const skills = remoteData['skills'] as Asset[];
-				
-				// 合并所有资产
-				const allAssets : Asset[] = characters.concat(skills);
-				
-				// 存入本地内存数据库
-				for (const asset of allAssets) {
-					await this.db.saveAsset(asset);
-				}
-				
-				console.log(`📡 云端同步成功：共加载 ${allAssets.length} 条资产`);
-			}
+			// 使用 Promise.all 并行处理不同业务域，互不干扰
+			await Promise.all([
+				this.processAppConfig(res['app_config']),
+				this.processAssets(res['assets']),
+				this.processChatSessions(res['chatSessions'])
+			]);
+			
+			console.log("✅ [DBManager] 全量数据同步完成");
 		} catch (err : any) {
 			console.error("❌ [DBManager] 错误消息 (message):", err.message);
 		}
